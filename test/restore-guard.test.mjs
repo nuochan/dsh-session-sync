@@ -605,3 +605,38 @@ test('an already-imported archived session keeps its copy and imports again once
   assert.equal(unarchived.restored, 1)
   assert.deepEqual(await fs.readFile(f.livePath), Buffer.concat([before, f.event2]))
 })
+
+test('a live-but-idle restored copy is never pruned; a released copy is pruned later', async (t) => {
+  const { root, clean } = await makeTemp()
+  t.after(clean)
+  const sessionRoot = path.join(root, 'sessions')
+  const repoDir = path.join(root, 'repo')
+  const mirrorRoot = path.join(repoDir, 'sessions')
+  await fs.mkdir(path.join(repoDir, '.git'), { recursive: true })
+  await fs.mkdir(path.join(mirrorRoot, 's1'), { recursive: true })
+  const rel = 's1/session.v4.jsonl'
+  const mirrorPath = path.join(mirrorRoot, ...rel.split('/'))
+  const livePath = path.join(sessionRoot, ...rel.split('/'))
+  const bytes = Buffer.from('frame-A\n')
+  await fs.writeFile(mirrorPath, bytes)
+  const deps = { repoDir, mirrorRoot, sessionRoot }
+  assert.equal((await restoreSessionRoot(deps)).restored, 1)
+  await fs.unlink(mirrorPath)
+  const statePath = path.join(repoDir, RESTORE_STATE_FILE)
+  const readState = async () => JSON.parse(await fs.readFile(statePath, 'utf8')).files
+
+  const held = await pruneRestoredSessions({ ...deps, isSessionLive: () => true })
+  assert.deepEqual(held.pruned, [])
+  assert.deepEqual(held.keptLive, [rel])
+  assert.deepEqual(await fs.readFile(livePath), bytes, 'a host-held copy must not be deleted')
+  assert.equal((await readState())[rel], sha256(bytes), 'the state entry is retained so a later pull can prune it')
+
+  const throwing = await pruneRestoredSessions({ ...deps, isSessionLive: () => { throw new Error('probe failed') } })
+  assert.deepEqual(throwing.keptLive, [rel], 'a throwing probe is treated as held')
+
+  const released = await pruneRestoredSessions({ ...deps, isSessionLive: () => false })
+  assert.deepEqual(released.pruned, [rel])
+  assert.deepEqual(released.keptLive, [])
+  await assert.rejects(fs.readFile(livePath), { code: 'ENOENT' })
+  assert.equal((await readState())[rel], undefined, 'the released copy is pruned and untracked')
+})

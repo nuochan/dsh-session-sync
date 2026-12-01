@@ -373,3 +373,40 @@ test('resolveConfig validates cwdMap and followSessionSymlinks', () => {
   assert.throws(() => resolveConfig({ ...base, cwdMap: [{ from: 'C:\\me', to: 'relative' }] }), /to must be an absolute path/u)
   assert.throws(() => resolveConfig(/** @type {any} */ ({ ...base, followSessionSymlinks: 'yes' })), /followSessionSymlinks must be a boolean/u)
 })
+
+test('a projected push never splices a different lineage into the canonical file', async (t) => {
+  const { root, clean } = await makeTemp()
+  t.after(clean)
+  const sessionRoot = path.join(root, 'sessions')
+  const repoDir = path.join(root, 'repo')
+  const mirrorRoot = path.join(repoDir, 'sessions')
+  const mappedRoot = path.join(root, 'local')
+  const mappedCwd = path.join(mappedRoot, 'proj')
+  await fs.mkdir(path.join(repoDir, '.git'), { recursive: true })
+  await fs.mkdir(path.join(mirrorRoot, ...CANONICAL_REL.split('/').slice(0, -1)), { recursive: true })
+  const firstEvent = zstdFrame('{"type":"user/message","seq":0}\n')
+  const canonical = Buffer.concat([zstdFrame(headerLine()), firstEvent])
+  const canonicalPath = path.join(mirrorRoot, ...CANONICAL_REL.split('/'))
+  await fs.writeFile(canonicalPath, canonical)
+  await restoreSessionRoot({
+    repoDir,
+    mirrorRoot,
+    sessionRoot,
+    cwdMap: normalizeCwdMap([{ from: FOREIGN_PREFIX, to: mappedRoot }]),
+  })
+  const localPath = path.join(sessionRoot, ...`${projectKey(mappedCwd)}/${SESSION_ID}/session.v4.jsonl.zstd`.split('/'))
+  const localHeader = readSessionHeader(await fs.readFile(localPath), true)
+  assert.ok(localHeader !== undefined, 'fixture: the local copy carries a parseable header')
+
+  // 另一条谱系：本机正文不是镜像正文的延续 → 绝不拼接。
+  await fs.writeFile(localPath, Buffer.concat([localHeader.frame, zstdFrame('{"type":"assistant/message","seq":9000}\n')]))
+  const disjoint = await mirrorSessionRoot({ sessionRoot, repoDir, mirrorDir: 'sessions' })
+  assert.equal(disjoint.cwdProjectionSkipped, 1)
+  assert.deepEqual(await fs.readFile(canonicalPath), canonical, 'the canonical bytes stay untouched')
+
+  // 本机落后于镜像：同样跳过，绝不回滚镜像。
+  await fs.writeFile(localPath, localHeader.frame)
+  const behind = await mirrorSessionRoot({ sessionRoot, repoDir, mirrorDir: 'sessions' })
+  assert.equal(behind.cwdProjectionSkipped, 1)
+  assert.deepEqual(await fs.readFile(canonicalPath), canonical, 'a behind copy never rolls the mirror back')
+})
