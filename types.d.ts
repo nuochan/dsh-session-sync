@@ -96,7 +96,7 @@ export interface Config {
   autoPullOnStart?: boolean
   /** 每个 turn/end 后自动推送（配置即授权，不再确认）。 */
   autoPushOnTurnEnd?: boolean
-  /** Push once when the plugin unloads or the host shuts down (best effort, bounded by the host's 5 s shutdown grace). */
+  /** Push once when the plugin unloads or the host shuts down (default on; best effort, bounded by the host's 5 s shutdown grace). */
   autoPushOnExit?: boolean
   /**
    * 自动推送前等待该会话落盘的上限（ms；默认 2000，0 = 不等待）。

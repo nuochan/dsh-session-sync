@@ -160,6 +160,7 @@ Chaves mais usadas:
 | `repoDir` | `''` | Raiz do worktree de sincronização; vazio = `$DSH_HOME/dsh-session-sync/repo` |
 | `branch` | `main` | Nome do branch remoto |
 | `autoPushOnTurnEnd` | `false` | Push após cada turno fechado |
+| `autoPushOnExit` | `true` | Push uma vez ao descarregar o plugin ou encerrar o host (melhor esforço, limitado pela janela de 5 s do host) |
 | `pullIntervalMinutes` | `0` | Pull periódico a cada N minutos (`0` = desligado, máximo `10080`) |
 | `cwdMap` | `[]` | Projeção de cwd na restauração `[{from, to}]` (o prefixo mais longo vence; cwds multiplataforma sem entrada ficam somente leitura em `<sessionRoot>/--unmapped--`) |
 | `followSessionSymlinks` | `false` | Segue links simbólicos cujo realpath permanece dentro de `sessionRoot` (diagnóstico Android/proot) |
@@ -183,6 +184,7 @@ Chaves mais usadas:
 | `ageIdentity` | `''` | Caminho de uma chave secreta age sem frase de senha para descriptografar; vazio = não consegue descriptografar, degrada para texto plano |
 | `autoPullOnStart` | `false` | Pull uma vez ao montar o plugin (a configuração é a autorização; sem reconfirmação) |
 | `autoPushOnTurnEnd` | `false` | Push após cada turno fechado |
+| `autoPushOnExit` | `true` | Push uma vez ao descarregar o plugin ou encerrar o host (melhor esforço, limitado pela janela de 5 s do host) |
 | `durabilityTimeoutMs` | `2000` | Limite de espera pela barreira de durabilidade (`ctx.sessions.flush`) antes de um push automático — o writer JSONL do host agrupa eventos live por até 200 ms; no timeout, registra e faz push mesmo assim; `0` = não aguardar |
 | `pullIntervalMinutes` | `0` | Pull periódico a cada N minutos (`0` = desligado, máximo `10080`) |
 | `cwdMap` | `[]` | Projeção de cwd na restauração `[{from, to}]` (o prefixo mais longo vence; cwds multiplataforma sem entrada ficam somente leitura em `<sessionRoot>/--unmapped--`) |
