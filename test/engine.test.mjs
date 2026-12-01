@@ -526,3 +526,52 @@ test('importMode: push publishes the archive set; non-archived import filters, u
   assert.equal(pull2.restored, 1)
   assert.equal(await fs.readFile(path.join(b.sessionRoot, 'proj', 'session-aaa', 'session.v4.jsonl.zstd'), 'utf8'), 'archived-session\n')
 })
+
+test('fork retention: pruneForks removes committed old forks and leaves uncommitted ones', { skip: !GIT_OK && 'git binary not available' }, async (t) => {
+  const { root, clean } = await makeTemp()
+  t.after(clean)
+  const remotePath = path.join(root, 'remote.git')
+  spawnSync('git', ['init', '--bare', '--initial-branch=main', remotePath], { stdio: 'ignore' })
+
+  const events = { meta: [], errors: [], forks: [] }
+  const a = await setupDevice(root, 'A', 'aaaaaaaa', remotePath, events)
+
+  // 基线：一次成功推送让 HEAD 存在。
+  await writeSession(a.sessionRoot, 's1/log.jsonl', 'base\n')
+  const first = await a.engine.push()
+  assert.equal(first.ok, true, `seed push failed: ${first.error}`)
+
+  // 一个已提交的旧 fork（模拟一次已推送的冲突留存）。
+  const committedRel = 'sessions/s1/log.jsonl.remote-fork-20260101000000-aaaaaaaa'
+  const committedPath = path.join(a.repoDir, ...committedRel.split('/'))
+  await fs.mkdir(path.dirname(committedPath), { recursive: true })
+  await fs.writeFile(committedPath, 'remote-side\n')
+  const seeded = await a.git.commitAll('test: seed a committed fork')
+  assert.ok(seeded !== null, 'seed commit produced no commit')
+
+  // 一个从未提交的 fork（模拟中断/崩溃留在工作树里的产物）。
+  const uncommittedRel = 'sessions/s1/log.jsonl.remote-fork-20260101000000-bbbbbbbb'
+  const uncommittedPath = path.join(a.repoDir, ...uncommittedRel.split('/'))
+  await fs.writeFile(uncommittedPath, 'never committed\n')
+
+  // 预演：只列候选，绝不删除；未提交的单独归类。
+  const dry = await a.engine.pruneForks({ olderThanDays: 0, apply: false })
+  assert.equal(dry.ok, true, `dry run failed: ${dry.error}`)
+  assert.equal(dry.deleted, 0)
+  assert.deepEqual(dry.candidates, [committedRel])
+  assert.deepEqual(dry.uncommitted, [uncommittedRel])
+  await fs.access(committedPath)
+
+  // 执行：只删已提交的那个，并提交删除。
+  const applied = await a.engine.pruneForks({ olderThanDays: 0, apply: true })
+  assert.equal(applied.ok, true, `apply failed: ${applied.error}`)
+  assert.equal(applied.deleted, 1)
+  assert.ok(typeof applied.committed === 'string' && applied.committed.length > 0)
+  await assert.rejects(fs.access(committedPath))
+  await fs.access(uncommittedPath)
+
+  // 未提交的 fork 仍在盘上，并继续出现在状态清单里（它是可人工检查的残留）。
+  const status = await a.engine.status()
+  assert.equal(status.ok, true)
+  assert.deepEqual(status.forks, [uncommittedRel])
+})
