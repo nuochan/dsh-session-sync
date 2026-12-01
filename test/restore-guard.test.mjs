@@ -440,7 +440,7 @@ test('absent mirrorRoot returns the full zero shape including guard counters', a
   assert.deepEqual(result, {
     restored: 0, unchanged: 0, skipped: 0, tracked: 0,
     cwdMapped: 0, cwdUnmapped: 0, cwdProjectionSkipped: 0,
-    liveAheadSkipped: 0, divergedSkipped: 0, liveSkipped: 0,
+    liveAheadSkipped: 0, divergedSkipped: 0, liveSkipped: 0, archivedSkipped: 0,
   })
 })
 
@@ -581,4 +581,27 @@ test('a host-held placeholder is not chmodded', async (t) => {
   assert.equal(second.restored, 0)
   assert.deepEqual(await fs.readFile(livePath), grown, 'live bytes untouched')
   assert.equal((await fs.stat(livePath)).mode, modeBeforeRestore, 'a held file must not be chmodded (compare the cold case)')
+})
+
+test('an archived projected session is not imported on a cold restore', async (t) => {
+  const f = await mappedFixture(t)
+  await fs.rm(path.dirname(f.livePath), { recursive: true, force: true })
+  const result = await restoreSessionRoot({ ...f.deps, isSessionArchived: (id) => id === SESSION_ID })
+  assert.equal(result.archivedSkipped, 1)
+  assert.equal(result.restored, 0)
+  await assert.rejects(fs.readFile(f.livePath), { code: 'ENOENT' })
+})
+
+test('an already-imported archived session keeps its copy and imports again once unarchived', async (t) => {
+  const f = await mappedFixture(t)
+  const before = await fs.readFile(f.livePath)
+  const v2 = Buffer.concat([zstdFrame(headerLine()), f.event1, f.event2])
+  await fs.writeFile(f.mirrorPath, v2)
+  const archived = await restoreSessionRoot({ ...f.deps, isSessionArchived: (id) => id === SESSION_ID })
+  assert.equal(archived.archivedSkipped, 1)
+  assert.equal(archived.restored, 0)
+  assert.deepEqual(await fs.readFile(f.livePath), before, 'the existing copy must not be updated or deleted')
+  const unarchived = await restoreSessionRoot(f.deps)
+  assert.equal(unarchived.restored, 1)
+  assert.deepEqual(await fs.readFile(f.livePath), Buffer.concat([before, f.event2]))
 })

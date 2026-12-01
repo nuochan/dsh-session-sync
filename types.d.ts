@@ -53,6 +53,8 @@ declare module '@deepseek-ai/dsh-session' {
       appended?: number
       diverged?: number
       forks?: string[]
+      restored?: number
+      archivedSkipped?: number
       head?: string
     }
     /**
@@ -117,6 +119,13 @@ export interface Config {
    * 报告。默认值保持严格的"绝不跟随"。
    */
   followSessionSymlinks?: boolean
+  /**
+   * 导入模式（默认 'all'）：'all' 恢复镜像里的全部会话（与旧版一致）；
+   * 'non-archived' 只导入未被标记归档的会话。归档状态来自各设备的
+   * `status/<deviceId>.json` 清单与本机 workspace 注册表的并集；归档会话
+   * 仍然被完整备份（sync up 从不按状态过滤），只是不导入到本机。
+   */
+  importMode?: 'all' | 'non-archived'
   /** git 子进程终止宽限（ms；默认 10000）。 */
   graceMs?: number
   /** 单条 git 命令超时（ms；默认 120000）。 */
@@ -167,6 +176,10 @@ export interface StatusValue {
   cwdPlaceholder?: string
   /** 是否开启符号链接跟随（诊断用）。 */
   followSessionSymlinks?: boolean
+  /** 当前导入模式（all | non-archived）。 */
+  importMode?: string
+  /** 合并后标记为归档的会话数（本机集合 + 各设备清单）。 */
+  archivedFlagged?: number
   warnings?: string[]
 }
 
@@ -181,6 +194,8 @@ export interface PullValue {
   forks?: string[]
   head?: string
   restored?: number
+  /** importMode: non-archived 时因标记归档而未导入的会话文件数。 */
+  archivedSkipped?: number
   cwdMapped?: number
   cwdUnmapped?: number
   error?: string
