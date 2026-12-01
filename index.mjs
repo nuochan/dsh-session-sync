@@ -776,6 +776,9 @@ export function apply(ctx, config = {}) {
     // #35 活性守卫：宿主对活会话按其内存 seq 追加，恢复写在其之下会造出重复 seq。
     // get(id) 命中即宿主持有该会话（与 handleForks 同一判定，index.mjs:765）。
     isSessionLive: (id) => ctx.sessions.get(id) !== undefined,
+    // 同步后去重（上游 DSH 讨论 #14647 的本地兜底）用：宿主投影缓存目录，
+    // 用于清理没有日志的兜底计数 id（session-<n>）的孤儿条目。
+    projectionCacheDir: path.join(path.dirname(sessionRoot), 'storages', 'session_projcache', 'sessions'),
   }
   const engine = resolved.backend === BACKENDS.ENCRYPTED
     ? new EncryptedBackend({
