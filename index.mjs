@@ -29,6 +29,7 @@ import {
   CONFIRM_CHANNELS,
   DEFAULTS,
   LIMITS,
+  EXIT_PUSH_TIMEOUT_MS,
   PLUGIN_NAME,
   SESSION_EVENTS,
   STATE_KEY,
@@ -119,6 +120,7 @@ export function probeIgnorableAppend() {
  * @property {string} [ageIdentity] age 身份文件路径（无口令私钥；空 = 无法解密，降级明文）。
  * @property {boolean} [autoPullOnStart] 挂载时自动拉取一次（配置即授权，不再确认）。
  * @property {boolean} [autoPushOnTurnEnd] 每个 turn/end 后自动推送（配置即授权）。
+ * @property {boolean} [autoPushOnExit] 插件卸载/宿主关闭时再推送一次（尽力而为：宿主关闭宽限 5 秒，超时放弃；配置即授权）。
  * @property {number} [durabilityTimeoutMs] 自动推送前等该会话落盘的上限 ms（宿主 JSONL 有 200ms 批量写窗；0 = 不等待，超时只记日志并继续）。
  * @property {number} [pullIntervalMinutes] 周期自动拉取间隔分钟（0 = 关闭）。
  * @property {'auto'|'userQuestions'|'approval'} [confirmVia] 确认通道（auto 优先 userQuestions）。
@@ -147,6 +149,7 @@ export const Config = Schema.object({
   ageIdentity: Schema.string().default(DEFAULTS.AGE_IDENTITY),
   autoPullOnStart: Schema.boolean().default(DEFAULTS.AUTO_PULL_ON_START),
   autoPushOnTurnEnd: Schema.boolean().default(DEFAULTS.AUTO_PUSH_ON_TURN_END),
+  autoPushOnExit: Schema.boolean().default(DEFAULTS.AUTO_PUSH_ON_EXIT),
   durabilityTimeoutMs: Schema.number().default(DEFAULTS.DURABILITY_TIMEOUT_MS),
   pullIntervalMinutes: Schema.number().default(DEFAULTS.PULL_INTERVAL_MINUTES),
   confirmVia: Schema.union(Object.values(CONFIRM_CHANNELS)).default(DEFAULTS.CONFIRM_VIA),
@@ -183,6 +186,7 @@ export function resolveConfig(config = {}) {
     ageIdentity: config.ageIdentity ?? DEFAULTS.AGE_IDENTITY,
     autoPullOnStart: config.autoPullOnStart ?? DEFAULTS.AUTO_PULL_ON_START,
     autoPushOnTurnEnd: config.autoPushOnTurnEnd ?? DEFAULTS.AUTO_PUSH_ON_TURN_END,
+    autoPushOnExit: config.autoPushOnExit ?? DEFAULTS.AUTO_PUSH_ON_EXIT,
     durabilityTimeoutMs: config.durabilityTimeoutMs ?? DEFAULTS.DURABILITY_TIMEOUT_MS,
     pullIntervalMinutes: config.pullIntervalMinutes ?? DEFAULTS.PULL_INTERVAL_MINUTES,
     confirmVia: config.confirmVia ?? DEFAULTS.CONFIRM_VIA,
@@ -953,6 +957,27 @@ export function apply(ctx, config = {}) {
       if (event.type !== 'turn/end') return
       void autoPush(session).catch(error => warn(`auto push failed: ${messageOf(error)}`))
     })
+  }
+
+  // 退出推送（可选）：Cordis 在插件卸载/宿主关闭时等待 effect 清理器返回的
+  // promise；宿主的进程关闭宽限是 5 秒（PROCESS_SHUTDOWN_TIMEOUT_MS），所以这次
+  // 推送必须自行限时——超时就放弃，本地提交仍在，下一次推送会带上它。宿主关闭
+  // 时它会顺带发布归档状态（push 内部的 mirror+commit 路径）。
+  if (resolved.autoPushOnExit) {
+    ctx.effect(() => {
+      return async () => {
+        let timer
+        const bounded = Promise.race([
+          engine.push().catch(error => ({ ok: false, error: messageOf(error) })),
+          new Promise(resolve => {
+            timer = setTimeout(() => resolve({ ok: false, error: 'exit push timed out' }), EXIT_PUSH_TIMEOUT_MS)
+          }),
+        ])
+        const result = await bounded.finally(() => clearTimeout(timer))
+        if (result.ok !== true) logger.warn(`exit push failed: ${result.error ?? 'unknown error'}`)
+        else logger.info(`exit push ok: head ${result.head ?? ''}`)
+      }
+    }, `${PLUGIN_NAME}.push-on-exit`)
   }
 
   // 周期拉取（pullIntervalMinutes > 0 时；定时器随 fiber 自动撤销）。
