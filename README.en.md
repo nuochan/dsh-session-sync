@@ -161,6 +161,7 @@ Most-used keys:
 | `repoDir` | `''` | Sync worktree root; empty = `$DSH_HOME/dsh-session-sync/repo` |
 | `branch` | `main` | Remote branch name |
 | `autoPushOnTurnEnd` | `false` | Push after every closed turn |
+| `autoPushOnExit` | `false` | Push once when the plugin unloads or the host shuts down (best effort, bounded by the host's 5 s shutdown grace) |
 | `pullIntervalMinutes` | `0` | Periodic pull every N minutes (`0` = off, max `10080`) |
 | `cwdMap` | `[]` | Restore-time cwd projection `[{from, to}]` (longest prefix wins; unmatched cross-platform cwds go read-only under `<sessionRoot>/--unmapped--`) |
 | `followSessionSymlinks` | `false` | Follow symbolic links whose realpath stays inside `sessionRoot` (Android/proot diagnostics) |
@@ -184,6 +185,7 @@ Most-used keys:
 | `ageIdentity` | `''` | Path to a passphrase-less age secret key for decryption; empty = cannot decrypt, degrades to plaintext |
 | `autoPullOnStart` | `false` | Pull once when the plugin mounts (config is the grant; no re-confirm) |
 | `autoPushOnTurnEnd` | `false` | Push after every closed turn |
+| `autoPushOnExit` | `false` | Push once when the plugin unloads or the host shuts down (best effort, bounded by the host's 5 s shutdown grace) |
 | `durabilityTimeoutMs` | `2000` | Upper bound for waiting on the session durability barrier (`ctx.sessions.flush`) before an auto push — the host JSONL writer batches live events for up to 200 ms; on timeout it logs and pushes anyway; `0` = do not wait |
 | `pullIntervalMinutes` | `0` | Periodic pull every N minutes (`0` = off, max `10080`) |
 | `cwdMap` | `[]` | Restore-time cwd projection `[{from, to}]` (longest prefix wins; unmatched cross-platform cwds go read-only under `<sessionRoot>/--unmapped--`) |
