@@ -161,7 +161,7 @@ sync: cancelled: approval requires an open turn; /sync commands run between turn
 | `repoDir` | `''` | 同步工作树根；空 = `$DSH_HOME/dsh-session-sync/repo` |
 | `branch` | `main` | 远端分支名 |
 | `autoPushOnTurnEnd` | `false` | 每个关闭轮次后推送 |
-| `autoPushOnExit` | `false` | 插件卸载/宿主关闭时再推送一次（尽力而为：宿主关闭宽限 5 秒，超时放弃） |
+| `autoPushOnExit` | `true` | 插件卸载/宿主关闭时再推送一次（尽力而为：宿主关闭宽限 5 秒，超时放弃） |
 | `pullIntervalMinutes` | `0` | 每 N 分钟周期拉取（`0` = 关闭，最大 `10080`） |
 | `cwdMap` | `[]` | 恢复期 cwd 投影表 `[{from, to}]`（最长前缀优先；未命中的跨平台 cwd 归一到 `<sessionRoot>/--unmapped--`，只读） |
 | `followSessionSymlinks` | `false` | 是否跟随 realpath 仍在 `sessionRoot` 内的符号链接（Android/proot 诊断） |
@@ -184,7 +184,7 @@ sync: cancelled: approval requires an open turn; /sync commands run between turn
 | `ageIdentity` | `''` | 无口令 age 私钥文件路径（用于解密）；空 = 无法解密、降级明文 |
 | `autoPullOnStart` | `false` | 插件挂载时拉取一次（配置即授权，不再确认） |
 | `autoPushOnTurnEnd` | `false` | 每个关闭轮次后推送 |
-| `autoPushOnExit` | `false` | 插件卸载/宿主关闭时再推送一次（尽力而为：宿主关闭宽限 5 秒，超时放弃） |
+| `autoPushOnExit` | `true` | 插件卸载/宿主关闭时再推送一次（尽力而为：宿主关闭宽限 5 秒，超时放弃） |
 | `durabilityTimeoutMs` | `2000` | 自动推送前等待该会话落盘的上限：宿主 JSONL 对 live 事件有 200ms 批量写窗，这里调用公开的 `ctx.sessions.flush` 落盘屏障；超时只记日志并照常推送；`0` = 不等待 |
 | `pullIntervalMinutes` | `0` | 每 N 分钟周期拉取（`0` = 关闭，最大 `10080`） |
 | `cwdMap` | `[]` | 恢复期 cwd 投影表 `[{from, to}]`（最长前缀优先；未命中的跨平台 cwd 归一到 `<sessionRoot>/--unmapped--`，只读） |
@@ -247,7 +247,7 @@ sync: cancelled: approval requires an open turn; /sync commands run between turn
 <details>
 <summary>性能开销多大？自动模式会一直跑吗？</summary>
 
-会话文件按不透明字节复制，不解析内容；每条 git 命令都有超时、终止宽限与单流输出上限。自动推送默认关闭，周期拉取默认关闭（`pullIntervalMinutes: 0`），启动拉取默认关闭——开启后才由配置授权、不再逐次确认。开销取决于会话存储体积与远端延迟；本仓库没有基准数据，不给出编造的数字。
+会话文件按不透明字节复制，不解析内容；每条 git 命令都有超时、终止宽限与单流输出上限。turn/end 自动推送、启动拉取与周期拉取默认关闭——开启后才由配置授权、不再逐次确认；退出推送（`autoPushOnExit`）默认开启，仅在宿主关闭宽限（5 秒）内尽力完成。开销取决于会话存储体积与远端延迟；本仓库没有基准数据，不给出编造的数字。
 
 </details>
 

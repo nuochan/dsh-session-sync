@@ -120,7 +120,7 @@ export function probeIgnorableAppend() {
  * @property {string} [ageIdentity] age 身份文件路径（无口令私钥；空 = 无法解密，降级明文）。
  * @property {boolean} [autoPullOnStart] 挂载时自动拉取一次（配置即授权，不再确认）。
  * @property {boolean} [autoPushOnTurnEnd] 每个 turn/end 后自动推送（配置即授权）。
- * @property {boolean} [autoPushOnExit] 插件卸载/宿主关闭时再推送一次（尽力而为：宿主关闭宽限 5 秒，超时放弃；配置即授权）。
+ * @property {boolean} [autoPushOnExit] 插件卸载/宿主关闭时再推送一次（默认开启；尽力而为：宿主关闭宽限 5 秒，超时放弃）。
  * @property {number} [durabilityTimeoutMs] 自动推送前等该会话落盘的上限 ms（宿主 JSONL 有 200ms 批量写窗；0 = 不等待，超时只记日志并继续）。
  * @property {number} [pullIntervalMinutes] 周期自动拉取间隔分钟（0 = 关闭）。
  * @property {'auto'|'userQuestions'|'approval'} [confirmVia] 确认通道（auto 优先 userQuestions）。
