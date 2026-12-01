@@ -17,6 +17,7 @@
 // 声明），tools 经 ctx.inject 可选注册；userQuestions / approval 可选查找
 // （缺失 = 失败关闭）。lib/ 零 DSH 依赖，服务只在边界接线。
 
+import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
@@ -720,10 +721,15 @@ export function apply(ctx, config = {}) {
     deviceId: 'pending',
     cwdMap: resolved.cwdMap,
     followSessionSymlinks: resolved.followSessionSymlinks,
+    // 去重的活性守卫：宿主持有的会话（get 命中）绝不删除。
+    isSessionLive: (id) => ctx.sessions.get(id) !== undefined,
     reportMeta,
     reportError,
     logger,
     onForks: (forkPaths) => handleForks(forkPaths),
+    // 同步后去重（上游 DSH 讨论 #14647 的本地兜底）用：宿主投影缓存目录，
+    // 用于清理没有日志的兜底计数 id（session-<n>）的孤儿条目。
+    projectionCacheDir: path.join(path.dirname(sessionRoot), 'storages', 'session_projcache', 'sessions'),
   }
   const engine = resolved.backend === BACKENDS.ENCRYPTED
     ? new EncryptedBackend({

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Post-sync local dedupe.** After every pull the plugin now removes only provable duplicates of the same session: empty leftover session directories (when a real log copy exists) and byte-identical log copies (keeping the projected/canonical copy), and it moves projection-cache entries for log-less fallback ids (`session-<n>`, minted by the host when a session is created without an id) into `<repoDir>/.git/dedupe-backups/` so the sidebar no longer lists those phantom seeds. Differing copies are never deleted — they are kept and reported as a pull warning; host-held (live) sessions are never touched. This is the plugin-side mitigation for upstream discussion deepseek-ai/deepseek-harness#14647; the host-side fix (UUID fallback, cache-only listing) remains upstream's.
+
 ### Fixed
 
 - **A `repoDir` inside an unrelated outer git worktree no longer hijacks the outer repository.** `isRepo()` used `rev-parse --is-inside-work-tree`, which is true for any subdirectory of any worktree, so `ensureRepo()` skipped initialization and wrote the sync identity, `core.autocrlf`, the `origin` remote, and commits into the outer repository (observed: a workspace repo's origin and identity rewritten, a stray whole-tree commit). `isRepo()` now compares `rev-parse --show-toplevel` against `repoDir` by realpath identity: a `repoDir` that is merely a subdirectory of an outer repo takes the init path and gets its own dedicated repository, leaving the outer repo's config, origin, and history untouched. Correctly-placed repoDirs behave exactly as before. Regression tests cover the outer-worktree bootstrap, the root-only `isRepo` semantics, and idempotency. An outer repository that was already hijacked before this fix is not repaired by it: the change affects only the initialization decision, so an outer repo whose `origin`, commit identity, `core.autocrlf`, or history was already written to still needs that cleanup by hand.
